@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="id" class="scroll-smooth">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EcoGrow</title>
+  <!-- Favicon berbentuk emoji 🌱 -->
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='85'>🌱</text></svg>">
+  <meta name="description"
+    content="EcoGrow — platform penghijauan kota: peta kebutuhan pohon, edukasi, monitoring kualitas udara, dan kolaborasi komunitas." />
+
+  <!-- Prevent dark/light FOUC: set initial theme before rendering -->
+  <script>
+    (function () {
+      const stored = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (stored === 'dark' || (!stored && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
+
+  <!-- Tailwind (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            eco: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              600: '#059669',
+              700: '#047857',
+            }
+          },
+          keyframes: {
+            fadeUp: {
+              '0%': { opacity: 0, transform: 'translateY(16px) scale(0.98)' },
+              '100%': { opacity: 1, transform: 'translateY(0) scale(1)' },
+            },
+            float: {
+              '0%,100%': { transform: 'translateY(0)' },
+              '50%': { transform: 'translateY(-6px)' },
+            },
+            shimmer: {
+              '0%': { backgroundPosition: '-200% 0' },
+              '100%': { backgroundPosition: '200% 0' }
+            }
+          },
+          animation: {
+            'fade-up': 'fadeUp .6s ease-out both',
+            'float': 'float 6s ease-in-out infinite',
+            'shimmer': 'shimmer 2s linear infinite',
+          },
+          boxShadow: {
+            soft: '0 8px 30px rgba(2, 6, 23, 0.08)',
+          },
+          backgroundImage: {
+            grid: 'linear-gradient(to bottom right, rgba(16,185,129,0.08), rgba(59,130,246,0.06))',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    .card {
+      min-height: 120px;
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(8px);
+    }
+
+    .dark .glass {
+      background: rgba(2, 6, 23, 0.4);
+    }
+
+    .container-px {
+      padding-left: clamp(1rem, 4vw, 2rem);
+      padding-right: clamp(1rem, 4vw, 2rem);
+    }
+
+    .maxw {
+      max-width: min(1100px, 92vw);
+      margin-inline: auto;
+    }
+
+    /* Animate on view helper */
+    .reveal {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+
+    .revealed {
+      opacity: 1;
+      transform: none;
+      transition: all .7s cubic-bezier(.22, 1, .36, 1);
+    }
+  </style>
+</head>
+
+<body
+  class="bg-gradient-to-b from-slate-50 to-emerald-50 text-slate-900 dark:from-slate-950 dark:to-slate-900 dark:text-slate-100 selection:bg-emerald-200 selection:text-emerald-900">
+  <div id="root" class="min-h-screen"></div>
+
+  <!-- React + Babel (single-file JSX) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function ThemeToggle() {
+      const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
+      const toggle = () => {
+        const next = !isDark;
+        setIsDark(next);
+        document.documentElement.classList.toggle('dark', next);
+        localStorage.setItem('theme', next ? 'dark' : 'light');
+      };
+      return (
+        <button onClick={toggle} aria-label="Toggle theme"
+          className="inline-flex items-center gap-2 rounded-xl border border-emerald-600/50 dark:border-emerald-300/40 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">
+          <span className="i">{isDark ? '🌙' : '☀️'}</span>
+          <span className="hidden sm:inline">{isDark ? 'Dark' : 'Light'}</span>
+        </button>
+      );
+    }
+
+    function Badge({ children }) {
+      return <span className="inline-block px-3 py-1 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200 mr-2 animate-fade-up">{children}</span>;
+    }
+
+    function Section({ title, subtitle, children, id }) {
+      return (
+        <section id={id} className="mb-12 sm:mb-16 reveal">
+          <div className="mb-4">
+            <h2 className="text-2xl sm:text-3xl font-bold">{title}</h2>
+            {subtitle && <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-1">{subtitle}</p>}
+          </div>
+          <div>{children}</div>
+        </section>
+      );
+    }
+
+    function Feature({ title, desc, children }) {
+      return (
+        <div className="p-4 sm:p-5 rounded-2xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 shadow-soft hover:shadow transition">
+          <h3 className="font-semibold text-base sm:text-lg">{title}</h3>
+          <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 mt-2">{desc}</p>
+          {children}
+        </div>
+      )
+    }
+
+    function useRevealOnView() {
+      useEffect(() => {
+        const els = document.querySelectorAll('.reveal');
+        const obs = new IntersectionObserver(
+          entries => entries.forEach(e => e.isIntersecting && e.target.classList.add('revealed')),
+          { threshold: 0.12 }
+        );
+        els.forEach(el => obs.observe(el));
+        return () => obs.disconnect();
+      }, []);
+    }
+
+    function App() {
+      useRevealOnView();
+
+      const solutions = [
+        {
+          title: 'Peta Kebutuhan Pohon Interaktif',
+          desc: 'Peta digital berbasis data kualitas udara yang menunjukkan lokasi prioritas penanaman pohon di perkotaan.',
+          bullets: ['Prioritaskan area berdasarkan indeks kualitas udara', 'Tampilkan titik-titik penanaman dan pemeliharaan']
+        },
+        {
+          title: 'Program Edukasi & Tutorial',
+          desc: 'Kursus singkat, video, dan panduan langkah-demi-langkah menanam serta merawat pohon untuk warga dan sekolah.',
+          bullets: ['Materi untuk pelajar & komunitas', 'Sertifikasi pendek (micro-credential)']
+        },
+        {
+          title: 'Monitoring Kualitas Udara Real-time',
+          desc: 'Integrasi data sensor kualitas udara untuk melihat dampak penghijauan secara real-time.',
+          bullets: ['Dashboard trend kualitas udara', 'Perbandingan sebelum/ sesudah penanaman']
+        },
+        {
+          title: 'Kolaborasi Komunitas & Relawan',
+          desc: 'Fitur pendaftaran relawan, event organizer, forum komunitas, dan sistem donasi untuk proyek penghijauan.',
+          bullets: ['Buat event luring/online', 'Sistem reward untuk relawan aktif']
+        },
+        {
+          title: 'Kampanye CSR & Sponsorship',
+          desc: 'Hubungkan perusahaan dengan proyek penghijauan lokal: sponsorship pohon, CSR dashboard, dan laporan dampak.',
+          bullets: ['Laporan dampak lingkungan', 'Paket sponsorship & co-branding']
+        },
+        {
+          title: 'Merch & Pendanaan Berkelanjutan',
+          desc: 'Menjual merchandise ramah lingkungan dan menawarkan program premium berbayar (kelas & workshop).',
+          bullets: ['Toko online sederhana', 'Kelas berbayar & donasi berkala']
+        }
+      ];
+
+      const partners = [
+        'Dinas Lingkungan Hidup (Pemerintah kota)',
+        'Sekolah & universitas (program edukasi)',
+        'Komunitas pecinta alam & relawan',
+        'LSM/NGO lingkungan',
+        'Penyedia data kualitas udara / sensor',
+        'Merek & perusahaan sponsor'
+      ];
+
+      const steps = [
+        { title: 'Kumpulkan Data', text: 'Integrasi data kualitas udara publik/sensor lokal; inventarisasi area hijau.' },
+        { title: 'Analisis & Prioritas', text: 'Gunakan indikator untuk menentukan area yang memerlukan penanaman pohon.' },
+        { title: 'Mobilisasi Komunitas', text: 'Buat event, rekrut relawan, dan jalankan kampanye edukasi.' },
+        { title: 'Tanam & Pantau', text: 'Penanaman terkoordinasi dan pemantauan dampak kualitas udara.' },
+        { title: 'Laporan & Scale-up', text: 'Laporkan hasil ke sponsor dan scaling ke lingkungan lain.' },
+      ];
+
+      return (
+        <div className="maxw container-px">
+          {/* Topbar */}
+          <div className="sticky top-0 z-40 backdrop-blur supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-900/60 border-b border-slate-200/70 dark:border-slate-800">
+            <nav className="maxw container-px flex items-center justify-between py-3">
+              <a href="#" className="flex items-center gap-2 group">
+                <span className="inline-flex h-8 w-8 rounded-xl bg-emerald-500/20 dark:bg-emerald-400/20 items-center justify-center animate-float">🌱</span>
+                <span className="text-lg sm:text-xl font-extrabold tracking-tight">EcoGrow</span>
+              </a>
+              <div className="hidden sm:flex items-center gap-2 text-sm">
+                <a href="#solutions" className="px-3 py-2 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">Solusi</a>
+                <a href="#how" className="px-3 py-2 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">Cara Kerja</a>
+                <a href="#join" className="px-3 py-2 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">Gabung</a>
+              </div>
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+              </div>
+            </nav>
+          </div>
+
+          {/* Header / Hero */}
+          <header className="grid md:grid-cols-2 gap-6 items-center py-10 sm:py-14">
+            <div className="reveal">
+              <div className="mb-4 inline-flex items-center gap-2">
+                <Badge>Platform</Badge>
+                <Badge>Komunitas</Badge>
+                <Badge>Monitoring</Badge>
+              </div>
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold leading-tight mb-3">Tanam Pohon — Pulihkan Udara</h1>
+              <p className="text-slate-700 dark:text-slate-300 mb-5 text-base sm:text-lg">EcoGrow membantu kota dan komunitas mengidentifikasi area prioritas penghijauan, menyediakan edukasi praktis, memonitor kualitas udara, serta menghubungkan sponsor untuk pendanaan berkelanjutan.</p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <a href="#solutions" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-medium shadow hover:translate-y-[-1px] active:translate-y-[0] transition">Lihat Solusi</a>
+                <a href="#how" className="px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-200 dark:border-emerald-300 font-medium hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">Cara Kerja</a>
+              </div>
+            </div>
+            <div className="reveal">
+              <div className="rounded-2xl p-6 glass border border-slate-200 dark:border-slate-700 shadow-soft">
+                <h3 className="font-semibold mb-3">LifeMap (EcoGrow)</h3>
+                <div className="h-64 md:h-80 rounded-lg overflow-hidden relative">
+                  <iframe
+                    title="EcoGrow Map"
+                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3959.858009972303!2d112.612512!3d-7.966620!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e78827e5a2cfb65%3A0x401f18!2sMalang!5e0!3m2!1sen!2sid!4v1693712345678!5m2!1sen!2sid"
+                    width="100%"
+                    height="100%"
+                    allowFullScreen=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    className="absolute inset-0 w-full h-full border-0"
+                  ></iframe>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
+                  Peta yang dapat menunjukkan daerah yang kekurangan pohon.
+                </p>
+              </div>
+            </div>
+          </header>
+
+          {/* Solutions */}
+          <Section id="solutions" title="Solusi Utama EcoGrow" subtitle="Fitur & ide yang langsung bisa diimplementasikan">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {solutions.map((s, idx) => (
+                <div key={idx} className="reveal">
+                  <Feature title={s.title} desc={s.desc}>
+                    <ul className="mt-3 text-sm list-disc pl-5 space-y-1">
+                      {s.bullets.map((b, i) => (<li key={i}>{b}</li>))}
+                    </ul>
+                  </Feature>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          {/* How it works */}
+          <Section id="how" title="Cara Kerja (EcoGrow)" subtitle="Langkah implementasi untuk komunitas dan pemerintah">
+            <div className="grid md:grid-cols-5 sm:grid-cols-3 grid-cols-2 gap-3 sm:gap-4">
+              {steps.map((st, i) => (
+                <div key={i} className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-sm reveal">
+                  <div className="text-emerald-700 dark:text-emerald-300 font-bold mb-1">Step {i + 1}</div>
+                  <div className="font-semibold">{st.title}</div>
+                  <p className="text-slate-700 dark:text-slate-300 mt-2">{st.text}</p>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          {/* Partners & resources */}
+          <Section title="Mitra & Sumber Daya" subtitle="EgoGrow didukung oleh berbagai mitra dan sumber daya">
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 reveal">
+                <h4 className="font-semibold mb-2">Mitra Utama</h4>
+                <ul className="list-disc pl-5 text-sm space-y-1">
+                  {partners.map((p, i) => (<li key={i}>{p}</li>))}
+                </ul>
+              </div>
+              <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 reveal">
+                <h4 className="font-semibold mb-2">Sumber Daya</h4>
+                <ul className="list-disc pl-5 text-sm space-y-1">
+                  <li>Tim IT & pengembang peta</li>
+                  <li>Data kualitas udara / sensor</li>
+                  <li>Konten edukasi & tim lapangan</li>
+                  <li>Relawan komunitas & sponsor</li>
+                </ul>
+              </div>
+            </div>
+          </Section>
+
+          {/* Impact & revenue */}
+          <Section title="Dampak & Model Pendanaan" subtitle="Bagaimana proyek ini berkelanjutan">
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="reveal">
+                <Feature
+                  title="Dampak Lingkungan"
+                  desc="Manfaat utama dari proyek ini meliputi:"
+                >
+                  <ul className="mt-3 list-disc pl-5 text-sm">
+                    <li>Mengurangi polusi udara lokal</li>
+                    <li>Menambah area hijau</li>
+                    <li>Meningkatkan kesadaran lingkungan</li>
+                  </ul>
+                </Feature>
+              </div>
+              <div className="reveal">
+                <Feature
+                  title="Model Pendanaan"
+                  desc="Donasi, sponsorship, program premium edukasi, penjualan merchandise, dan kolaborasi CSR."
+                >
+                  <ul className="mt-3 list-disc pl-5 text-sm">
+                    <li>Donasi komunitas & crowdfunding</li>
+                    <li>Paket sponsorship untuk perusahaan</li>
+                    <li>Workshop berbayar & sertifikasi</li>
+                  </ul>
+                </Feature>
+              </div>
+            </div>
+          </Section>
+
+
+          {/* CTA Join */}
+          <section id="join" className="mb-12 sm:mb-16 reveal">
+            <div className="p-6 sm:p-8 rounded-3xl bg-emerald-700 text-white shadow-lg">
+              <div className="md:flex md:items-center md:justify-between">
+                <div>
+                  <h3 className="text-xl sm:text-2xl font-bold">Bergabung dengan EcoGrow</h3>
+                  <p className="mt-2 text-emerald-50">
+                    Daftar sebagai relawan, ajukan titik penanaman, atau sponsor proyek penghijauan di kotamu.
+                  </p>
+                </div>
+                <div className="mt-4 md:mt-0">
+                  <button
+                    onClick={() => setOpen(true)}
+                    className="inline-block px-5 py-3 rounded-xl bg-white text-emerald-700 font-semibold hover:translate-y-[-1px] active:translate-y-[0] transition"
+                  >
+                    Daftar Sekarang
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Footer */}
+          <footer className="py-10 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-200/70 dark:border-slate-800">
+            <div className="md:flex md:justify-between md:items-center gap-4 reveal">
+              <div>
+                <strong>EcoGrow</strong> — Platform penghijauan & monitoring kualitas udara. © {new Date().getFullYear()}
+              </div>
+              <div className="mt-3 md:mt-0 flex gap-4">
+                <a href="#" className="underline hover:no-underline">Privacy</a>
+                <a href="#" className="underline hover:no-underline">Contact</a>
+              </div>
+            </div>
+          </footer>
+        </div>
+      )
+    }
+
+    // Render app
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+
+    // Auto-reveal elements on view with class .reveal
+    (function () {
+      const els = document.querySelectorAll('.reveal');
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('revealed');
+            obs.unobserve(e.target);
+          }
+        })
+      }, { threshold: 0.14 });
+      els.forEach(el => obs.observe(el));
+    })();
+  </script>
+</body> 
+
+</html>
